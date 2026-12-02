@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Miaopaper E2 Web 蓝牙控制台 · 壁纸 / 考公刷题 / 读书工作台</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">E2 · 250×122</span>
+      <div>
+        <h1>Miaopaper E2 Web 蓝牙全功能控制台</h1>
+        <p>彩图转墨水屏壁纸 · 考公/计算机/法规刷题模拟与打包 · 多字号传书 · 无线固件升级</p>
+      </div>
+    </div>
+
+    <div class="ble-bar">
+      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="chkAllBle" /> 显示全部蓝牙设备
+      </label>
+      <div id="bleStatusPill" class="status-pill">
+        <span class="dot"></span>
+        <span id="bleStatusText">未连接设备</span>
+      </div>
+      <button id="btnConnect" class="btn btn-primary">蓝牙连接 E2</button>
+      <button id="btnDisconnect" class="btn" disabled>断开</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="secureHint" class="banner-warn" style="display:none;">
+      当前以 <code>file://</code> 本地文件方式打开：图片/题库/电子书离线转换导出均可正常使用，但浏览器要求在 <code>http://localhost</code> 下启用 Web Bluetooth 蓝牙连接。请双击项目根目录的 <strong>启动Web蓝牙控制台.bat</strong> 一键开启蓝牙直连！
+    </div>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-wallpaper">1. 彩图转墨水屏壁纸工坊</button>
+      <button class="tab-btn" data-tab="tab-quiz">2. 考公/计算机/法规题库 & 五键手感模拟器</button>
+      <button class="tab-btn" data-tab="tab-books">3. 电子书传输 & 多字号预览</button>
+      <button class="tab-btn" data-tab="tab-device">4. 设备状态与无线 OTA 升级</button>
+    </nav>
+
+    <!-- ================= TAB 1: 壁纸工坊 ================= -->
+    <section id="tab-wallpaper" class="tab-panel active">
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <h2 class="card-title">
+              <span>原图导入与自由裁剪构图</span>
+              <span class="card-sub">支持拖拽 / 选择文件 / Ctrl+V 直接粘贴截图</span>
+            </h2>
+            <div id="imgDropzone" class="dropzone">
+              <input type="file" id="imgFileInput" accept="image/*" style="display:none;" />
+              <strong>点击选择彩色图片，或将图片拖入此处（也可按 Ctrl+V 粘贴）</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">自动合成透明白底 · 在下方画布单指拖动构图、滚轮缩放</div>
+            </div>
+
+            <div class="crop-stage-wrap">
+              <canvas id="cropCanvas" width="520" height="280"></canvas>
+              <div style="font-size:11px;color:#9aa3b2;margin-top:6px;">
+                白色线框内即为 250×122 墨水屏实际显示区域（鼠标拖拽平移，滚轮无级缩放）
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button id="btnRotateImg" class="btn btn-sm">旋转 90°</button>
+              <button id="btnFitToggle" class="btn btn-sm">切换：铺满裁切 / 完整留白</button>
+              <button id="btnOrientToggle" class="btn btn-sm">方向：横屏 (250×122)</button>
+              <button id="btnInvertImg" class="btn btn-sm">黑白反色</button>
+              <button id="btnResetImg" class="btn btn-sm">重置参数</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">
+              <span>四种算法实时对比（点击直接选用）</span>
+              <span class="card-sub">一眼挑出最通透的墨水屏质感</span>
+            </h2>
+            <div class="mini-compare-grid">
+              <div class="mini-card active" data-mode="atkinson">
+                <span>清晰 (Atkinson · 插画/人像推荐)</span>
+                <canvas id="cmpAtkinson" width="250" height="122"></canvas>
+              </div>
+              <div class="mini-card" data-mode="floyd">
+                <span>细腻 (Floyd-Steinberg · 风景摄影)</span>
+                <canvas id="cmpFloyd" width="250" height="122"></canvas>
+              </div>
+              <div class="mini-card" data-mode="bayer">
+                <span>网点 (Bayer 4×4 · 漫画复古)</span>
+                <canvas id="cmpBayer" width="250" height="122"></canvas>
+              </div>
+              <div class="mini-card" data-mode="threshold">
+                <span>黑白 (Otsu 自适应 · 书法/文字)</span>
+                <canvas id="cmpThreshold" width="250" height="122"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="text-align:center;">
+            <h2 class="card-title" style="text-align:left;">
+              <span>E2 墨水屏 1:1 像素级实时预览</span>
+              <span id="wpInfoBadge" class="card-sub">4000 Bytes · 1-bit</span>
+            </h2>
+            <div class="epd-frame">
+              <canvas id="epdPreviewCanvas" class="epd-screen" width="500" height="244"></canvas>
+              <span class="epd-caption">Paperang E2 · 250×122 真实点阵渲染 (2× 点对点放大)</span>
+            </div>
+
+            <div style="text-align:left;margin-top:16px;">
+              <div class="seg-group" id="ditherSegGroup">
+                <button class="seg-btn active" data-mode="atkinson">清晰 Atkinson</button>
+                <button class="seg-btn" data-mode="floyd">细腻 Floyd</button>
+                <button class="seg-btn" data-mode="stucki">锐利 Stucki</button>
+                <button class="seg-btn" data-mode="bayer">网点 Bayer</button>
+                <button class="seg-btn" data-mode="threshold">纯黑白</button>
+              </div>
+
+              <div class="ctrl-row">
+                <label id="lblBrightness">亮度</label>
+                <input type="range" id="rngBrightness" min="-100" max="100" value="0" />
+                <span class="ctrl-val" id="valBrightness">0</span>
+              </div>
+              <div class="ctrl-row">
+                <label>对比度</label>
+                <input type="range" id="rngContrast" min="-100" max="100" value="10" />
+                <span class="ctrl-val" id="valContrast">+10</span>
+              </div>
+              <div class="ctrl-row">
+                <label>边缘锐化</label>
+                <input type="range" id="rngSharpen" min="0" max="200" value="65" />
+                <span class="ctrl-val" id="valSharpen">0.65</span>
+              </div>
+              <div class="ctrl-row">
+                <label>画面缩放</label>
+                <input type="range" id="rngZoom" min="25" max="400" value="100" />
+                <span class="ctrl-val" id="valZoom">1.00×</span>
+              </div>
+            </div>
+
+            <div class="btn-row" style="justify-content:center;margin-top:18px;">
+              <button id="btnUploadLock" class="btn btn-primary" disabled>蓝牙写入 E2 锁屏壁纸</button>
+              <button id="btnReadbackLock" class="btn" disabled>回读机内壁纸</button>
+              <button id="btnDownloadLockBin" class="btn">下载 4000B .bin</button>
+              <button id="btnDownloadLockPng" class="btn">保存预览图 .png</button>
+            </div>
+
+            <div id="wpProgressWrap" style="display:none;margin-top:12px;text-align:left;">
+              <div id="wpProgressText" style="font-size:12px;color:var(--muted);">准备中…</div>
+              <div class="progress-bar"><div id="wpProgressFill" class="progress-fill"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: 考公/计算机/法规题库 & 模拟器 ================= -->
+    <section id="tab-quiz" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">
+            <span>考公 / 计算机 / 法规 题库编辑与打包</span>
+            <span class="card-sub">支持 TXT / JSON / CSV 导入，一键生成 MQZ1 题库包</span>
+          </h2>
+
+          <div style="display:flex;gap:10px;margin-bottom:10px;align-items:center;">
+            <div style="flex:1;">
+              <input type="text" id="quizTitleInput" value="考公与408精选" maxlength="19" placeholder="题库名称（机身显示，最多9汉字）" />
+            </div>
+            <input type="file" id="quizFileInput" accept=".txt,.md,.json,.csv" style="display:none;" />
+            <button id="btnImportQuizFile" class="btn">导入 TXT/JSON/CSV</button>
+            <button id="btnLoadSampleQuiz" class="btn btn-sm">载入示例真题</button>
+          </div>
+
+          <textarea id="quizEditorText" rows="16" spellcheck="false"></textarea>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px;">
+            <span id="quizParseSummary" style="font-size:12px;color:var(--ok);font-weight:600;">已解析 0 道题</span>
+            <div class="btn-row" style="margin-top:0;">
+              <button id="btnSyncQuizSim" class="btn">刷新右侧 E2 模拟器</button>
+              <button id="btnDownloadMqz" class="btn btn-primary">打包下载 .mqz.bin 题库</button>
+              <button id="btnUploadMqzBle" class="btn" disabled title="刷入阶段3定制答题固件后可直接无线传题">蓝牙上传题库 (0x60)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">
+            <span>E2 真机 250×122 五键答题手感试验台</span>
+            <span class="card-sub">先在真题上亲自试按，帮你敲定最顺手的按键方案！</span>
+          </h2>
+
+          <div style="margin-bottom:12px;">
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">切换候选按键映射方案（观察机身按钮功能变化）：</label>
+            <select id="selKeyScheme">
+              <option value="direct_abcd">方案 A（直选流）：◀=A  ▶=B  ▭=C  ×=D  |  ○=翻页/下一题（长按×退出）</option>
+              <option value="cursor_nav">方案 B（光标流）：◀/▶=上下移动选项或翻页  |  ○=确认/下一题  ▭=看解析  ×=返回</option>
+              <option value="split_two_step">方案 C（双态流）：长题干先按 ◀/▶ 翻页读题，按 ○ 进入直选态 (◀=A ▶=B ▭=C ×=D)</option>
+            </select>
+          </div>
+
+          <div style="display:flex;gap:12px;margin-bottom:12px;align-items:center;font-size:12px;">
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+              字号预览：
+              <select id="selQuizFont" style="width:auto;padding:4px 8px;">
+                <option value="12">紧凑 12px（每行20字，长法规/行测首选）</option>
+                <option value="16">标准 16px（每行15字，大字护眼）</option>
+              </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="chkHoldLongPress" /> 模拟“长按 1 秒”点击
+            </label>
+          </div>
+
+          <div class="e2-device-shell">
+            <div class="e2-top-keys">
+              <div style="display:flex;gap:10px;">
+                <button class="hw-key hw-key-lr" data-hwkey="PREV">◀<small id="lblKeyPrev">A / 上移</small></button>
+                <button class="hw-key hw-key-lr" data-hwkey="NEXT">▶<small id="lblKeyNext">B / 下移</small></button>
+              </div>
+              <button class="hw-key hw-key-cap" data-hwkey="FUNC">▭<small id="lblKeyFunc">C / 解析</small></button>
+            </div>
+
+            <div class="e2-body-row">
+              <div class="epd-frame" style="padding:10px 12px;">
+                <canvas id="quizSimCanvas" class="epd-screen" width="500" height="244"></canvas>
+              </div>
+              <div class="e2-side-keys">
+                <button class="hw-key hw-key-round" data-hwkey="OK">○<small id="lblKeyOk">下题</small></button>
+                <button class="hw-key hw-key-round" data-hwkey="MENU">×<small id="lblKeyMenu">D/退</small></button>
+              </div>
+            </div>
+          </div>
+
+          <div style="font-size:12px;color:var(--muted);margin-top:10px;">
+            键盘快捷键：<code>1 / ←</code> 对应 <code>◀</code>，<code>2 / →</code> 对应 <code>▶</code>，<code>3 / Space</code> 对应 <code>▭</code>，<code>4 / Backspace</code> 对应 <code>×</code>，<code>Enter</code> 对应 <code>○</code>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: 电子书传输 & 多字号预览 ================= -->
+    <section id="tab-books" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">
+            <span>TXT 电子书自动转码与无线传书</span>
+            <span class="card-sub">自动识别 UTF-8 / GBK / UTF-16 并转为 HZK16 GB2312</span>
+          </h2>
+
+          <div id="bookDropzone" class="dropzone">
+            <input type="file" id="bookFileInput" accept=".txt,.md" style="display:none;" />
+            <strong>点击选择 TXT 电子书，或将文件拖入此处</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">最大支持 7 MB · 自动对齐章节与双字节汉字边界</div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
+            <input type="text" id="bookTitleInput" placeholder="书名（最多 19 字节 / 9 个汉字）" maxlength="19" />
+            <button id="btnUploadBook" class="btn btn-primary" disabled style="white-space:nowrap;">蓝牙上传至 E2</button>
+          </div>
+          <div id="bookPrepInfo" style="font-size:12px;color:var(--muted);margin-top:6px;">尚未选择电子书文件</div>
+
+          <div id="bookProgressWrap" style="display:none;margin-top:12px;">
+            <div id="bookProgressText" style="font-size:12px;color:var(--muted);">传输中…</div>
+            <div class="progress-bar"><div id="bookProgressFill" class="progress-fill"></div></div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+
+          <h3 class="card-title">
+            <span>E2 机内书库列表</span>
+            <button id="btnRefreshBooks" class="btn btn-sm" disabled>刷新书库</button>
+          </h3>
+          <table class="table-list">
+            <thead>
+              <tr><th>槽号</th><th>书名</th><th>大小</th><th>编码</th><th>操作</th></tr>
+            </thead>
+            <tbody id="bookTableBody">
+              <tr><td colspan="5" style="color:var(--muted);text-align:center;">连接 E2 后点击“刷新书库”读取</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card" style="text-align:center;">
+          <h2 class="card-title" style="text-align:left;">
+            <span>阶段 2 读书系统：小 / 中 / 大三档字号效果预览</span>
+            <span class="card-sub">250×122 屏幕真实容纳字数对比</span>
+          </h2>
+
+          <div class="seg-group" id="readFontSegGroup" style="margin-bottom:14px;">
+            <button class="seg-btn" data-fsize="12">小号 12px (20字×6行=120字)</button>
+            <button class="seg-btn active" data-fsize="16">标准 16px (15字×5行=75字)</button>
+            <button class="seg-btn" data-fsize="20">大号 20px (12字×4行=48字)</button>
+          </div>
+
+          <div class="epd-frame">
+            <canvas id="readPreviewCanvas" class="epd-screen" width="500" height="244"></canvas>
+            <span class="epd-caption" id="readPreviewCaption">标准 16px 横屏 · 单页 75 字</span>
+          </div>
+
+          <div class="btn-row" style="justify-content:center;margin-top:14px;">
+            <button id="btnReadPrevPage" class="btn btn-sm">◀ 上一页</button>
+            <button id="btnReadNextPage" class="btn btn-sm">下一页 ▶</button>
+            <button id="btnReadPortraitToggle" class="btn btn-sm">切换：横屏 / 竖屏</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: 设备管理与无线 OTA ================= -->
+    <section id="tab-device" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">
+            <span>E2 设备运行信息与快捷设置</span>
+            <button id="btnSyncClock" class="btn btn-sm" disabled>立即同步电脑时间 (0xDD)</button>
+          </h2>
+          <table class="table-list">
+            <tbody>
+              <tr><td>固件版本与工程</td><td id="devFwVer">-</td></tr>
+              <tr><td>当前运行分区槽</td><td id="devSlotInfo">-</td></tr>
+              <tr><td>电池电量与充电</td><td id="devBattery">-</td></tr>
+              <tr><td>书库本数 / 锁屏壁纸</td><td id="devStoreStatus">-</td></tr>
+              <tr><td>协商 ATT MTU</td><td id="devMtuInfo">-</td></tr>
+            </tbody>
+          </table>
+
+          <div class="ctrl-row" style="margin-top:16px;">
+            <label style="width:96px;">自动锁屏时长</label>
+            <select id="selSleepIdx" style="width:auto;flex:1;">
+              <option value="0">1 分钟 (60s)</option>
+              <option value="1">2 分钟 (120s)</option>
+              <option value="2" selected>3 分钟 (180s · 默认)</option>
+              <option value="3">5 分钟 (300s)</option>
+            </select>
+            <button id="btnSaveSettings" class="btn btn-primary btn-sm" disabled>保存设置</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">
+            <span>原生 BLE 原地固件升级 (0x50..0x54)</span>
+            <span class="card-sub">不改原厂分区 · 5重 SHA-256 校验安全覆写</span>
+          </h2>
+          <p style="font-size:12px;color:var(--muted);margin-top:0;">
+            当你的 E2 已处于 Miaopaper 固件（广播名 <code>MPP_E2S</code>）时，后续我们编译好的<strong>多字号阅读 + 五键答题定制版 <code>.bin</code></strong> 可直接在此选择无线升级，无需手机中转，原厂槽位 100% 保留。
+          </p>
+          <input type="file" id="otaFileInput" accept=".bin" />
+          <div id="otaFileInfo" style="font-size:12px;color:var(--muted);margin-top:8px;">尚未选择固件 .bin</div>
+
+          <div class="btn-row">
+            <button id="btnStartOta" class="btn btn-primary" disabled>开始无线升级固件</button>
+          </div>
+
+          <div id="otaProgressWrap" style="display:none;margin-top:12px;">
+            <div id="otaProgressText" style="font-size:12px;color:var(--muted);">准备中…</div>
+            <div class="progress-bar"><div id="otaProgressFill" class="progress-fill"></div></div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+          <h3 class="card-title" style="font-size:14px;">
+            <span>首次刷机与保命回退包（手机一键下载）</span>
+          </h3>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">
+            已为你内置原作者 v1.3 稳定版备份：若你的 E2 还是原厂固件，先在安卓手机安装下方 APK 完成首刷；后续无论怎么折腾，随时可刷回稳定版 <code>.bin</code> 或在机身设置一键切回原厂系统。
+          </p>
+          <div class="btn-row" style="margin-top:0;">
+            <a class="btn btn-sm" href="./downloads/E2-E2S-Toolbox-1.3.apk" download style="text-decoration:none;">下载安卓刷机助手 APK (v1.3)</a>
+            <a class="btn btn-sm" href="./downloads/miaopaper_e2_e2s.bin" download style="text-decoration:none;">下载稳定版回退固件 .bin (v1.3)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="log-box" id="logBox"></div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
